@@ -88,9 +88,14 @@ public struct RemoveLiveActivityRequest: Decodable, Sendable {
     }
 }
 
+@available(iOS 16.1, macOS 27.3, *)
 public struct LiveActivityAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         public var stateItems: [String: String]
+
+        public init(stateItems: [String: String]) {
+            self.stateItems = stateItems
+        }
     }
     public var id: String
     public var type: LiveActivityContent.ContentType
@@ -99,8 +104,27 @@ public struct LiveActivityAttributes: ActivityAttributes {
     public var taskName: String
     public var taskType: String
     public var taskIcon: String
+
+    public init(
+        id: String,
+        type: LiveActivityContent.ContentType,
+        title: String,
+        text: String,
+        taskName: String,
+        taskType: String,
+        taskIcon: String
+    ) {
+        self.id = id
+        self.type = type
+        self.title = title
+        self.text = text
+        self.taskName = taskName
+        self.taskType = taskType
+        self.taskIcon = taskIcon
+    }
 }
 
+@available(iOS 16.1, macOS 27.3, *)
 extension LiveActivityAttributes {
     public static var preview: LiveActivityAttributes {
         LiveActivityAttributes(

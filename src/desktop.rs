@@ -22,6 +22,9 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
     app: &AppHandle<R>,
     _api: PluginApi<R, C>,
 ) -> crate::Result<LiveActivity<R>> {
+    #[cfg(target_os = "macos")]
+    core::init_live_activity();
+
     Ok(LiveActivity(app.clone()))
 }
 
