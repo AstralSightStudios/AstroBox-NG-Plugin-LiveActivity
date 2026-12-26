@@ -8,25 +8,27 @@ pub mod core {
     use std::sync::{Mutex, OnceLock};
     use std::time::Duration;
     use windows::{
-        core::{Interface, GUID, HRESULT, HSTRING, PCWSTR, PROPVARIANT, PWSTR},
+        core::{Interface, GUID, HRESULT, HSTRING, PCWSTR, PWSTR},
         Data::Xml::Dom::XmlDocument,
         Foundation::{DateTime, IReference, PropertyValue},
+        Win32::System::Variant::VT_LPWSTR,
         Win32::{
-            Foundation::WIN32_ERROR,
+            Foundation::{PROPERTYKEY, WIN32_ERROR},
             Graphics::Gdi::{
                 DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO,
-                BITMAPINFOHEADER, DIB_RGB_COLORS,
+                BITMAPINFOHEADER, DIB_RGB_COLORS, HGDIOBJ,
             },
             System::Com::{
                 CoCreateInstance, CoInitializeEx, CoTaskMemAlloc, CoTaskMemFree, IPersistFile,
                 CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED,
             },
+            System::Com::StructuredStorage::PROPVARIANT,
             System::Registry::{
                 RegCloseKey, RegCreateKeyExW, RegQueryValueExW, RegSetValueExW, HKEY,
                 HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, KEY_WOW64_64KEY,
                 REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
             },
-            UI::Shell::PropertiesSystem::{IPropertyStore, PROPERTYKEY},
+            UI::Shell::PropertiesSystem::IPropertyStore,
             UI::Shell::{
                 ExtractIconExW, FOLDERID_LocalAppData, FOLDERID_Programs, IShellLinkW,
                 SHGetKnownFolderPath, SetCurrentProcessExplicitAppUserModelID, ShellLink,
@@ -141,15 +143,15 @@ pub mod core {
         let mut bitmap = BITMAP::default();
         let bytes = unsafe {
             GetObjectW(
-                info.hbmColor,
+                HGDIOBJ(info.hbmColor.0),
                 std::mem::size_of::<BITMAP>() as i32,
                 Some((&mut bitmap as *mut BITMAP).cast()),
             )
         };
         if bytes == 0 || bitmap.bmWidth == 0 || bitmap.bmHeight == 0 {
             unsafe {
-                let _ = DeleteObject(info.hbmColor);
-                let _ = DeleteObject(info.hbmMask);
+                let _ = DeleteObject(HGDIOBJ(info.hbmColor.0));
+                let _ = DeleteObject(HGDIOBJ(info.hbmMask.0));
                 let _ = DestroyIcon(large);
             };
             return Ok(None);
@@ -186,8 +188,8 @@ pub mod core {
         };
         unsafe {
             ReleaseDC(None, hdc);
-            let _ = DeleteObject(info.hbmColor);
-            let _ = DeleteObject(info.hbmMask);
+            let _ = DeleteObject(HGDIOBJ(info.hbmColor.0));
+            let _ = DeleteObject(HGDIOBJ(info.hbmMask.0));
             let _ = DestroyIcon(large);
         }
         if lines == 0 {
@@ -212,7 +214,7 @@ pub mod core {
         let bytes =
             unsafe { std::slice::from_raw_parts(value_w.as_ptr() as *const u8, value_w.len() * 2) };
         let status =
-            unsafe { RegSetValueExW(hkey, PCWSTR(name_w.as_ptr()), 0, REG_SZ, Some(bytes)) };
+            unsafe { RegSetValueExW(hkey, PCWSTR(name_w.as_ptr()), None, REG_SZ, Some(bytes)) };
         if status != WIN32_ERROR(0) {
             corelib::bail_site!("Registry write failed: {}", status.0);
         }
@@ -266,7 +268,7 @@ pub mod core {
             RegCreateKeyExW(
                 HKEY_CURRENT_USER,
                 PCWSTR(subkey_w.as_ptr()),
-                0,
+                None,
                 PCWSTR::null(),
                 REG_OPTION_NON_VOLATILE,
                 KEY_SET_VALUE | KEY_QUERY_VALUE | KEY_WOW64_64KEY,
@@ -377,10 +379,22 @@ pub mod core {
         unsafe {
             std::ptr::copy_nonoverlapping(value.as_ptr(), mem, value.len());
         }
-        let mut raw: windows::core::imp::PROPVARIANT = unsafe { std::mem::zeroed() };
-        raw.Anonymous.Anonymous.vt = 31;
-        raw.Anonymous.Anonymous.Anonymous.pwszVal = mem;
-        Ok(unsafe { PROPVARIANT::from_raw(raw) })
+        Ok(PROPVARIANT {
+            Anonymous: windows::Win32::System::Com::StructuredStorage::PROPVARIANT_0 {
+                Anonymous: std::mem::ManuallyDrop::new(
+                    windows::Win32::System::Com::StructuredStorage::PROPVARIANT_0_0 {
+                        vt: VT_LPWSTR,
+                        wReserved1: 0,
+                        wReserved2: 0,
+                        wReserved3: 0,
+                        Anonymous:
+                            windows::Win32::System::Com::StructuredStorage::PROPVARIANT_0_0_0 {
+                                pwszVal: PWSTR(mem),
+                            },
+                    },
+                ),
+            },
+        })
     }
 
     fn create_notifier() -> Result<ToastNotifier> {
